@@ -9,9 +9,10 @@ import { isBraveAvailable, searchWithBrave } from "./brave.ts";
 import { isOpenAISearchAvailable, searchWithOpenAI } from "./openai-search.ts";
 import { isParallelAvailable, searchWithParallel } from "./parallel.ts";
 import { isTavilyAvailable, searchWithTavily } from "./tavily.ts";
+import { isKetchAvailable, searchWithKetch } from "./ketch.ts";
 import { getWebSearchConfigPath } from "./utils.ts";
 
-export type SearchProvider = "auto" | "openai" | "brave" | "parallel" | "tavily" | "perplexity" | "gemini" | "exa";
+export type SearchProvider = "auto" | "openai" | "brave" | "parallel" | "tavily" | "perplexity" | "gemini" | "exa" | "ketch";
 export type ResolvedSearchProvider = Exclude<SearchProvider, "auto">;
 
 export interface AttributedSearchResponse extends SearchResponse {
@@ -61,7 +62,7 @@ function normalizeSearchModel(value: unknown): string | undefined {
 
 function normalizeSearchProvider(value: unknown): SearchProvider {
 	const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
-	const valid: SearchProvider[] = ["auto", "openai", "brave", "parallel", "tavily", "perplexity", "gemini", "exa"];
+	const valid: SearchProvider[] = ["auto", "openai", "brave", "parallel", "tavily", "perplexity", "gemini", "exa", "ketch"];
 	return valid.includes(normalized as SearchProvider) ? normalized as SearchProvider : "auto";
 }
 
@@ -173,6 +174,19 @@ export async function search(query: string, options: FullSearchOptions = {}): Pr
 		}
 	}
 
+	if (provider === "ketch") {
+		// Like keyless exa: a pinned ketch that fails (e.g. SearXNG down or
+		// blocked upstream) falls through to the provider fallback ladder
+		// instead of hard-failing the search.
+		try {
+			const result = await searchWithKetch(query, options);
+			if (result.results.length > 0) return { ...result, provider: "ketch" };
+		} catch (err) {
+			if (isAbortError(err)) throw err;
+			// fall through to provider fallback below
+		}
+	}
+
 	const fallbackErrors: string[] = [];
 
 	if (shouldTryOpenAIInAuto(options)) {
@@ -214,6 +228,16 @@ export async function search(query: string, options: FullSearchOptions = {}): Pr
 		} catch (err) {
 			if (isAbortError(err)) throw err;
 			fallbackErrors.push(`Parallel: ${errorMessage(err)}`);
+		}
+	}
+
+	if (provider !== "ketch" && isKetchAvailable()) {
+		try {
+			const result = await searchWithKetch(query, options);
+			if (result.results.length > 0) return { ...result, provider: "ketch" };
+		} catch (err) {
+			if (isAbortError(err)) throw err;
+			fallbackErrors.push(`Ketch: ${errorMessage(err)}`);
 		}
 	}
 

@@ -250,6 +250,7 @@ export function startCuratorServer(
 		if (provider === "perplexity") return availableProviders.perplexity;
 		if (provider === "exa") return availableProviders.exa;
 		if (provider === "gemini") return availableProviders.gemini;
+		if (provider === "ketch") return availableProviders.ketch;
 		return false;
 	}
 
