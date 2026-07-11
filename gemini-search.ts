@@ -174,20 +174,22 @@ export async function search(query: string, options: FullSearchOptions = {}): Pr
 		}
 	}
 
+	const fallbackErrors: string[] = [];
+
 	if (provider === "ketch") {
 		// Like keyless exa: a pinned ketch that fails (e.g. SearXNG down or
 		// blocked upstream) falls through to the provider fallback ladder
-		// instead of hard-failing the search.
+		// instead of hard-failing the search. The failure is recorded so it
+		// appears in the error report if every fallback also fails.
 		try {
 			const result = await searchWithKetch(query, options);
 			if (result.results.length > 0) return { ...result, provider: "ketch" };
+			fallbackErrors.push("Ketch: search returned no results");
 		} catch (err) {
 			if (isAbortError(err)) throw err;
-			// fall through to provider fallback below
+			fallbackErrors.push(`Ketch: ${errorMessage(err)}`);
 		}
 	}
-
-	const fallbackErrors: string[] = [];
 
 	if (shouldTryOpenAIInAuto(options)) {
 		try {
